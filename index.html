@@ -152,6 +152,7 @@ main{max-width:1180px;margin:0 auto;padding:22px 20px 48px}
 .mhead .x{border:0;background:none;font-size:28px;cursor:pointer;line-height:1;padding:0 4px}
 .mbody{padding:16px 18px}
 .mfoot{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;padding:12px 18px;border-top:1px solid var(--line)}
+.mfoot:empty{display:none}
 .steps{display:flex;gap:6px;margin-bottom:14px}
 .steps span{flex:1;height:4px;border-radius:2px;background:var(--line)}
 .steps span.on{background:var(--accent)}
@@ -159,6 +160,15 @@ main{max-width:1180px;margin:0 auto;padding:22px 20px 48px}
 .pick:hover,.pick.on{border-color:var(--ink)}
 .pick+.pick{margin-top:6px}
 .pick .a{font-size:22px;color:var(--muted)}
+.vrow,.vgh{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 34px;gap:6px;align-items:center}
+.vrow+.vrow{margin-top:6px}
+.vgh{font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);padding:0 2px 4px}
+.tags{display:flex;flex-wrap:wrap;gap:4px}
+.tags span{font-size:10.5px;font-weight:700;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:2px 8px}
+.vp{background:#fff;border:2px solid var(--ink);border-radius:10px;padding:12px;margin-top:10px}
+.vp-r{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--soft)}
+.vp-r .n{flex:1;min-width:0;font-weight:700}
+.vp-r .n small{display:block;font-weight:500;color:var(--muted);font-size:11px}
 .chip{display:inline-flex;align-items:center;gap:8px;background:#fff;border:1.5px solid var(--ink);border-radius:20px;padding:5px 6px 5px 12px;font-weight:800;font-size:13px}
 .lines-h,.ln{display:grid;grid-template-columns:minmax(0,1fr) 74px 104px 96px 34px;gap:6px;align-items:center}
 .lines-h{font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);padding:0 2px 4px}
@@ -280,6 +290,7 @@ main{max-width:1180px;margin:0 auto;padding:22px 20px 48px}
           <select id="ordCatSel" style="flex:1;min-width:160px"></select>
           <button class="bsm" data-act="ord-add-cat">+ Del catàleg</button>
         </div>
+        <div id="ordVarBox"></div>
         <div id="ordTotals"></div>
         <div class="row" style="margin-top:14px">
           <button class="btn red" data-act="ord-save" style="flex:1">Guardar comanda</button>
@@ -661,7 +672,7 @@ function renderOrderItems() {
         '<button class="bsm' + (open ? ' on' : '') + '" data-act="ord-edit" data-id="' + esc(it.id) + '">' + (open ? 'Tancar' : 'Editar') + '</button>' +
         '<button class="bsm danger icon" data-act="ord-del" data-id="' + esc(it.id) + '" title="Treure">×</button>' +
       '</div>' +
-      '<div class="ol-d"><span class="up">' + eur(it.unitPrice) + '/u</span><span class="uc">cost ' + eur(it.unitCost) + '/u</span><span class="pf">benefici ' + eur((it.unitPrice - it.unitCost) * it.qty) + '</span></div>' +
+      '<div class="ol-d">' + (it.ref ? '<span><b>' + esc(it.ref) + '</b></span>' : '') + '<span class="up">' + eur(it.unitPrice) + '/u</span><span class="uc">cost ' + eur(it.unitCost) + '/u</span><span class="pf">benefici ' + eur((it.unitPrice - it.unitCost) * it.qty) + '</span></div>' +
       (open ? '<div class="ol-edit"><div class="cfi" data-cfi="' + esc(it.id) + '"></div><div class="row" style="margin-top:10px"><button class="bsm" data-act="ord-item-cat" data-id="' + esc(it.id) + '">+ Guardar al catàleg</button></div></div>' : '') +
     '</div>';
   }).join('');
@@ -801,16 +812,23 @@ function renderClients() {
 /* =====================================================================
    CATÀLEG
    ===================================================================== */
-let editCatId = null, catFormV = null;
+let editCatId = null, catFormV = null, catFormVars = [];
 function openCatalogForm(id, preset) {
   editCatId = id || null;
   const c = id ? DB.find('catalog', id) : (preset || null);
   catFormV = normV(c && c.v);
+  catFormVars = clone((c && Array.isArray(c.variants)) ? c.variants : []).map(v => Object.assign({ id: uid(), name: '', ref: '', auto: false }, v));
   const body =
     '<div class="grid2">' +
       '<label class="fld"><span>Nom *</span><input id="pf_name" type="text" value="' + esc(c && c.name) + '"></label>' +
       '<label class="fld"><span>Referència</span><input id="pf_ref" type="text" value="' + esc(c && c.ref) + '"></label>' +
       '<label class="fld full"><span>Descripció</span><input id="pf_desc" type="text" value="' + esc(c && c.desc) + '"></label>' +
+    '</div>' +
+    '<div class="box" style="margin-top:14px">' +
+      '<h3 class="sec" style="margin-bottom:6px">Variants (colors)</h3>' +
+      '<div class="it-s" style="margin-bottom:8px">Mateixos costos i preu, només canvia el color i la referència. Escriu els colors separats per comes.</div>' +
+      '<div class="row"><input id="pf_vquick" type="text" placeholder="Ex: verd, vermell, lila" style="flex:1;min-width:160px"><button class="bsm" data-act="pfv-quick">Afegir colors</button></div>' +
+      '<div id="pf_vlist" style="margin-top:10px"></div>' +
     '</div>' +
     '<div class="box" style="margin-top:14px"><div id="pf_cost"></div></div>' +
     '<div class="prev" id="pf_prev"></div>';
@@ -818,7 +836,87 @@ function openCatalogForm(id, preset) {
     '<button class="btn ghost" data-act="modal-close">Cancel·lar</button><button class="btn red" data-act="catf-save">Guardar</button>');
   bindCostForm($('#pf_cost'), catFormV, v => { catFormV = normV(v); catPreview(); });
   catPreview();
+  renderVariantRows();
 }
+
+/* ---------- variants (colors) ---------- */
+function stripAcc(s) { return String(s || '').normalize('NFD').replace(/\p{M}/gu, ''); }
+function refBase() {
+  const r = (($('#pf_ref') || {}).value || '').trim();
+  if (r) return r;
+  const n = stripAcc(($('#pf_name') || {}).value || '').toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean);
+  return n.map(w => w.charAt(0)).join('').slice(0, 4) || 'REF';
+}
+function colorCode(name, taken) {
+  const c = stripAcc(name).toUpperCase().replace(/[^A-Z0-9]/g, '') || 'X';
+  const cands = [c.slice(0, 2), c.charAt(0) + c.slice(-1), c.slice(0, 3), c.slice(0, 4)];
+  for (let i = 0; i < cands.length; i++) if (cands[i] && !taken.has(cands[i])) return cands[i];
+  let n = 2; while (taken.has(c.slice(0, 2) + n)) n++;
+  return c.slice(0, 2) + n;
+}
+/* recalcula les referencies automatiques (les editades a ma no es toquen) */
+function refreshAutoRefs() {
+  const base = refBase();
+  const taken = new Set();
+  catFormVars.forEach(v => { if (!v.auto && v.ref) taken.add(String(v.ref).split('-').pop()); });
+  catFormVars.forEach(v => {
+    if (!v.auto) return;
+    if (!v.name.trim()) { v.ref = ''; return; }
+    const code = colorCode(v.name, taken); taken.add(code);
+    v.ref = base + '-' + code;
+  });
+  $$('#pf_vlist [data-vf="ref"]').forEach(i => { const v = catFormVars[num(i.dataset.vi)]; if (v && v.auto && document.activeElement !== i) i.value = v.ref; });
+}
+function renderVariantRows() {
+  const box = $('#pf_vlist'); if (!box) return;
+  if (!catFormVars.length) {
+    box.innerHTML = '<div class="row"><span class="it-s">Sense variants.</span><button class="bsm" data-act="pfv-add">+ Variant</button></div>';
+    return;
+  }
+  box.innerHTML = '<div class="vgh"><span>Color</span><span>Referència</span><span></span></div>' +
+    catFormVars.map((v, i) => '<div class="vrow">' +
+      '<input type="text" data-vi="' + i + '" data-vf="name" value="' + esc(v.name) + '" placeholder="Color">' +
+      '<input type="text" data-vi="' + i + '" data-vf="ref" value="' + esc(v.ref) + '" placeholder="Referència">' +
+      '<button class="bsm danger icon" data-act="pfv-del" data-id="' + i + '" title="Treure">×</button></div>').join('') +
+    '<div class="row" style="margin-top:8px"><button class="bsm" data-act="pfv-add">+ Variant</button><span class="it-s">' + catFormVars.length + (catFormVars.length === 1 ? ' variant' : ' variants') + ' · les referències es generen soles, però les pots canviar</span></div>';
+}
+function addVariantNames(names) {
+  const have = new Set(catFormVars.map(v => v.name.trim().toLowerCase()));
+  let added = 0;
+  names.map(n => n.trim()).filter(Boolean).forEach(n => {
+    const nice = n.charAt(0).toUpperCase() + n.slice(1);
+    if (have.has(nice.toLowerCase())) return;
+    have.add(nice.toLowerCase());
+    catFormVars.push({ id: uid(), name: nice, ref: '', auto: true }); added++;
+  });
+  refreshAutoRefs(); renderVariantRows();
+  return added;
+}
+
+/* ---------- selector de quantitats per color ---------- */
+let vp = null; // { catId, target: 'order' | 'inv' | 'cat', boxSel }
+function hasVariants(c) { return !!(c && Array.isArray(c.variants) && c.variants.some(v => (v.name || '').trim())); }
+function variantList(c) { return (c.variants || []).filter(v => (v.name || '').trim()); }
+function variantLabel(c, v) { return c.name + ' – ' + v.name; }
+function variantPickerHTML(c) {
+  return '<div class="vp"><div class="row" style="margin-bottom:6px"><b style="flex:1">' + esc(c.name) + '</b><span class="it-s">' + eur(catalogPrice(c)) + '/u</span></div>' +
+    '<div class="it-s" style="margin-bottom:4px">Quantitat per color (cada color serà una línia):</div>' +
+    variantList(c).map((v, i) => '<div class="vp-r"><div class="n">' + esc(v.name) + (v.ref ? '<small>' + esc(v.ref) + '</small>' : '') + '</div>' +
+      '<div class="stepper"><button data-act="vp-step" data-id="' + i + '" data-d="-1">−</button><input type="number" inputmode="numeric" min="0" step="1" value="0" data-vq="' + i + '"><button data-act="vp-step" data-id="' + i + '" data-d="1">+</button></div></div>').join('') +
+    '<div class="row" style="margin-top:10px;justify-content:flex-end"><button class="bsm" data-act="vp-cancel">Cancel·lar</button><button class="btn red" data-act="vp-add" id="vpAddBtn">Afegir</button></div></div>';
+}
+function openVariantPicker(c, target, boxSel) {
+  vp = { catId: String(c.id), target, boxSel };
+  $(boxSel).innerHTML = variantPickerHTML(c);
+  vpCount();
+  const first = $(boxSel + ' .vp'); if (first && first.scrollIntoView) first.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+function vpQtys() { return vp ? $$(vp.boxSel + ' [data-vq]').map(i => Math.max(0, Math.round(num(i.value)))) : []; }
+function vpCount() {
+  const t = vpQtys().reduce((a, n) => a + n, 0);
+  const b = $('#vpAddBtn'); if (b) { b.textContent = t ? 'Afegir ' + t + (t === 1 ? ' peça' : ' peces') : 'Afegir'; b.disabled = !t; }
+}
+function vpClose() { if (vp) { const b = $(vp.boxSel); if (b) b.innerHTML = ''; } vp = null; }
 function catPreview() {
   const r = compute(catFormV);
   $('#pf_prev').innerHTML =
@@ -831,7 +929,9 @@ function saveCatalogForm() {
   if (!name) { toast('Falta el nom del producte'); return; }
   const prev = editCatId ? DB.find('catalog', editCatId) : null;
   const r = compute(catFormV);
-  DB.put('catalog', Object.assign(prev || {}, { name, ref: ($('#pf_ref').value || '').trim(), desc: ($('#pf_desc').value || '').trim(), price: r.price, v: normV(catFormV), savedAt: new Date().toISOString() }));
+  refreshAutoRefs();
+  const variants = catFormVars.filter(v => (v.name || '').trim()).map(v => ({ id: String(v.id || uid()), name: v.name.trim(), ref: (v.ref || '').trim(), auto: !!v.auto }));
+  DB.put('catalog', Object.assign(prev || {}, { name, ref: ($('#pf_ref').value || '').trim(), desc: ($('#pf_desc').value || '').trim(), price: r.price, v: normV(catFormV), variants, savedAt: new Date().toISOString() }));
   closeModal(); renderAll(); toast('✓ Producte guardat');
 }
 function saveToCatalog(name, v) {
@@ -845,13 +945,14 @@ function saveToCatalog(name, v) {
 }
 function renderCatalog() {
   const q = ($('#catSearch').value || '').toLowerCase().trim();
-  const cat = catalogSorted().filter(c => !q || [c.name, c.ref, c.desc].join(' ').toLowerCase().indexOf(q) >= 0);
+  const cat = catalogSorted().filter(c => !q || [c.name, c.ref, c.desc].concat((c.variants || []).map(v => v.name + ' ' + v.ref)).join(' ').toLowerCase().indexOf(q) >= 0);
   if (!cat.length) { $('#catList').innerHTML = '<div class="card empty"><b>SOP.</b>' + (q ? 'Cap producte coincideix' : 'El catàleg és buit') + '</div>'; return; }
   $('#catList').innerHTML = '<div class="items">' + cat.map(c => {
     const r = c.v ? compute(c.v) : null;
     return '<div class="it">' +
       '<div class="it-h"><div><div class="it-t">' + esc(c.name) + '</div>' + (c.ref ? '<div class="it-s">Ref. ' + esc(c.ref) + '</div>' : '') + '</div><div class="it-p red">' + eur(catalogPrice(c)) + '</div></div>' +
       (c.desc ? '<div class="it-s">' + esc(c.desc) + '</div>' : '') +
+      (hasVariants(c) ? '<div class="tags">' + variantList(c).map(v => '<span title="' + esc(v.ref) + '">' + esc(v.name) + '</span>').join('') + '</div>' : '') +
       (r ? '<div class="meta3"><div>Cost<b>' + eur(r.cost) + '</b></div><div>Benefici<b>' + eur(r.profit) + '</b></div><div>Marge<b>' + r.pct.toFixed(0) + ' %</b></div></div>' +
            '<div class="it-s">' + r.v.weight + ' g · ' + hhmm(r.v.printTime) + ' h impressió' + (r.v.postTime ? ' · ' + hhmm(r.v.postTime) + ' h post-procés' : '') + '</div>' : '') +
       '<div class="it-a">' +
@@ -863,9 +964,16 @@ function renderCatalog() {
       '</div></div>';
   }).join('') + '</div>';
 }
-function catalogToItem(c) {
-  return c.v ? makeItem(c.name, 1, c.v) : { id: uid(), name: c.name, qty: 1, unitPrice: num(c.price), unitCost: 0, v: null };
+function catalogToItem(c, variant, qty) {
+  const name = variant ? variantLabel(c, variant) : c.name;
+  const it = c.v ? makeItem(name, qty || 1, c.v) : { id: uid(), name, qty: qty || 1, unitPrice: num(c.price), unitCost: 0, v: null };
+  it.ref = variant ? (variant.ref || '') : (c.ref || '');
+  it.catId = String(c.id);
+  if (variant) it.variant = variant.name;
+  return it;
 }
+/* descripcio per a factura/albara: nom + (referencia) */
+function itemDesc(i) { return (i.name || '') + (i.ref ? ' (' + i.ref + ')' : ''); }
 
 /* =====================================================================
    DOCUMENTS (factura / albarà) — HTML compartit per vista prèvia i impressió
@@ -1032,6 +1140,7 @@ function invStep(n) {
       '<div class="lines-h"><span>Descripció</span><span class="r">Quant.</span><span class="r">Preu €</span><span class="r">Import</span><span></span></div>' +
       '<div id="invLines"></div>' +
       '<div class="row" style="margin-top:10px"><button class="bsm" data-act="invw-line-add">+ Línia</button><select id="invCatSel" style="flex:1;min-width:160px">' + catalogOptions() + '</select><button class="bsm" data-act="invw-cat-add">+ Del catàleg</button></div>' +
+      '<div id="invVarBox"></div>' +
       '<div id="invTot"></div>';
     openModal('inv', invTitle(2), body, '<button class="btn ghost" data-act="invw-step" data-id="1">← Client</button><button class="btn red" data-act="invw-step" data-id="3">Vista prèvia →</button>');
     renderInvLines();
@@ -1154,7 +1263,7 @@ function renderAlbara() {
   setTimeout(fitPaper, 300);
 }
 function albFromOrder(o) {
-  openAlbara({ ref: o.name || '', client: o.client || (o.clientId ? DB.find('clients', o.clientId) : null), rows: (o.items || []).map(i => ({ desc: i.name, qty: i.qty })) });
+  openAlbara({ ref: o.name || '', client: o.client || (o.clientId ? DB.find('clients', o.clientId) : null), rows: (o.items || []).map(i => ({ desc: itemDesc(i), qty: i.qty })) });
 }
 function albFromInvoice(i) {
   openAlbara({ ref: 'FACTURA-' + i.num, client: i.client || null, rows: (i.lines || []).filter(l => (l.desc || '').trim()).map(l => ({ desc: l.desc, qty: l.qty })) });
@@ -1317,6 +1426,7 @@ const ACTIONS = {
   'ord-item-cat': id => { const it = cur.items.find(x => sameId(x.id, id)); if (it && it.v) saveToCatalog(it.name, it.v); else toast('Aquesta peça no té paràmetres de cost'); },
   'ord-add-cat': () => {
     const c = DB.find('catalog', $('#ordCatSel').value); if (!c) { toast('Tria un producte del catàleg'); return; }
+    if (hasVariants(c)) { openVariantPicker(c, 'order', '#ordVarBox'); return; }
     cur.items.push(catalogToItem(c)); saveCur(); $('#ordCatSel').value = ''; renderOrderItems(); toast('✓ ' + c.name + ' afegit');
   },
   'ord-save': () => saveOrder(),
@@ -1336,7 +1446,7 @@ const ACTIONS = {
   'hist-inv': id => {
     const o = DB.find('orders', id); if (!o) return;
     const client = o.clientId ? (DB.find('clients', o.clientId) || o.client) : (o.client || null);
-    startInvoice({ client, orderId: String(o.id), lines: (o.items || []).map(i => ({ desc: i.name, qty: num(i.qty), price: Math.round(num(i.unitPrice) * 100) / 100 })) });
+    startInvoice({ client, orderId: String(o.id), lines: (o.items || []).map(i => ({ desc: itemDesc(i), qty: num(i.qty), price: Math.round(num(i.unitPrice) * 100) / 100 })) });
   },
   'hist-alb': id => { const o = DB.find('orders', id); if (o) albFromOrder(o); },
   'hist-del': id => {
@@ -1369,6 +1479,7 @@ const ACTIONS = {
   'invw-line-del': id => { if (inv.lines.length <= 1) return; inv.lines.splice(num(id), 1); renderInvLines(); },
   'invw-cat-add': () => {
     const c = DB.find('catalog', $('#invCatSel').value); if (!c) { toast('Tria un producte del catàleg'); return; }
+    if (hasVariants(c)) { openVariantPicker(c, 'inv', '#invVarBox'); return; }
     const line = { desc: c.name + (c.ref ? ' (' + c.ref + ')' : ''), qty: 1, price: Math.round(catalogPrice(c) * 100) / 100 };
     const empty = inv.lines.findIndex(l => !(l.desc || '').trim() && !num(l.price));
     if (empty >= 0) inv.lines[empty] = line; else inv.lines.push(line);
@@ -1392,7 +1503,52 @@ const ACTIONS = {
   'cat-edit': id => openCatalogForm(id),
   'catf-save': () => saveCatalogForm(),
   'cat-del': id => { if (!confirm('Eliminar aquest producte del catàleg?')) return; DB.del('catalog', id); renderCatalog(); toast('Producte eliminat'); },
-  'cat-order': id => { const c = DB.find('catalog', id); if (!c) return; addToOrder(catalogToItem(c)); },
+  'cat-order': id => {
+    const c = DB.find('catalog', id); if (!c) return;
+    if (hasVariants(c)) {
+      openModal('vp', 'Afegir a la comanda', '<div id="catVarBox"></div>', '');
+      openVariantPicker(c, 'cat', '#catVarBox');
+      return;
+    }
+    addToOrder(catalogToItem(c));
+  },
+  'vp-step': (id, el) => {
+    if (!vp) return;
+    const i = $(vp.boxSel + ' [data-vq="' + id + '"]'); if (!i) return;
+    i.value = Math.max(0, Math.round(num(i.value)) + num(el.dataset.d)); vpCount();
+  },
+  'vp-cancel': () => { const t = vp && vp.target; vpClose(); if (t === 'cat') closeModal(); },
+  'vp-add': () => {
+    if (!vp) return;
+    const c = DB.find('catalog', vp.catId); if (!c) { vpClose(); return; }
+    const q = vpQtys();
+    let n = 0, pcs = 0;
+    variantList(c).forEach((v, i) => {
+      if (!q[i]) return;
+      n++; pcs += q[i];
+      if (vp.target === 'inv') {
+        const line = { desc: variantLabel(c, v) + (v.ref ? ' (' + v.ref + ')' : ''), qty: q[i], price: Math.round(catalogPrice(c) * 100) / 100 };
+        const empty = inv.lines.findIndex(l => !(l.desc || '').trim() && !num(l.price));
+        if (empty >= 0) inv.lines[empty] = line; else inv.lines.push(line);
+      } else {
+        cur.items.push(catalogToItem(c, v, q[i]));
+      }
+    });
+    if (!n) { toast('Posa la quantitat d\u2019algun color'); return; }
+    const target = vp.target;
+    vpClose();
+    if (target === 'inv') { $('#invCatSel').value = ''; renderInvLines(); }
+    else { saveCur(); if (target === 'order') { $('#ordCatSel').value = ''; renderOrderItems(); } else closeModal(); }
+    toast('✓ ' + pcs + (pcs === 1 ? ' peça' : ' peces') + ' de ' + c.name + ' (' + n + (n === 1 ? ' color' : ' colors') + ')');
+  },
+  'pfv-add': () => { catFormVars.push({ id: uid(), name: '', ref: '', auto: true }); renderVariantRows(); const l = $$('#pf_vlist [data-vf="name"]').pop(); if (l) l.focus(); },
+  'pfv-del': id => { catFormVars.splice(num(id), 1); refreshAutoRefs(); renderVariantRows(); },
+  'pfv-quick': () => {
+    const i = $('#pf_vquick'); const names = (i.value || '').split(/[,;\n]+/);
+    if (!names.some(x => x.trim())) { toast('Escriu algun color'); return; }
+    const a = addVariantNames(names); i.value = '';
+    toast(a ? '✓ ' + a + (a === 1 ? ' color afegit' : ' colors afegits') : 'Aquests colors ja hi són');
+  },
   'cat-calc': id => { const c = DB.find('catalog', id); if (!c) return; loadIntoCalc(c.name, c.v); goTab('calc'); toast('Carregat a la calculadora'); },
 
   /* clients */
@@ -1428,6 +1584,13 @@ document.addEventListener('input', e => {
     const imp = $('[data-limp="' + t.dataset.li + '"]'); if (imp) imp.textContent = eur(num(l.qty) * num(l.price));
     renderInvTot();
   }
+  else if (t.dataset.vf !== undefined && modalKind === 'catalog') {
+    const v = catFormVars[num(t.dataset.vi)]; if (!v) return;
+    if (t.dataset.vf === 'name') { v.name = t.value; refreshAutoRefs(); }
+    else { v.ref = t.value; v.auto = !t.value.trim(); if (v.auto) refreshAutoRefs(); }
+  }
+  else if ((t.id === 'pf_ref' || t.id === 'pf_name') && modalKind === 'catalog') refreshAutoRefs();
+  else if (t.dataset.vq !== undefined) vpCount();
   else if (t.id === 'invCliSearch') renderInvClientList();
   else if (t.id === 'cliSearch') renderClients();
   else if (t.id === 'catSearch') renderCatalog();
@@ -1440,7 +1603,10 @@ document.addEventListener('change', e => {
   else if (t.id === 'albClient') renderAlbara();
   else if (t.id === 'calcQty') t.value = calcQty();
 });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && modalKind) closeModal(); });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && modalKind) closeModal();
+  if (e.key === 'Enter' && e.target.id === 'pf_vquick') { e.preventDefault(); ACTIONS['pfv-quick'](); }
+});
 window.addEventListener('resize', fitPaper);
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && Drive.token && !driveValid()) driveUI('exp');
