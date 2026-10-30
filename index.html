@@ -957,6 +957,7 @@ function renderCatalog() {
            '<div class="it-s">' + r.v.weight + ' g · ' + hhmm(r.v.printTime) + ' h impressió' + (r.v.postTime ? ' · ' + hhmm(r.v.postTime) + ' h post-procés' : '') + '</div>' : '') +
       '<div class="it-a">' +
         '<button class="bsm" data-act="cat-edit" data-id="' + esc(c.id) + '">Editar</button>' +
+        '<button class="bsm" data-act="cat-dup" data-id="' + esc(c.id) + '">Duplicar</button>' +
         '<button class="bsm" data-act="cat-order" data-id="' + esc(c.id) + '">+ Comanda</button>' +
         '<button class="bsm" data-act="cat-calc" data-id="' + esc(c.id) + '">Calc</button>' +
         '<span class="spacer"></span>' +
@@ -1501,6 +1502,21 @@ const ACTIONS = {
   /* catàleg */
   'cat-new': () => openCatalogForm(null),
   'cat-edit': id => openCatalogForm(id),
+  'cat-dup': id => {
+    const c = DB.find('catalog', id); if (!c) return;
+    const names = new Set(DB.all('catalog').map(x => String(x.name).toLowerCase()));
+    let name = 'Còpia - ' + c.name, n = 2;
+    while (names.has(name.toLowerCase())) name = 'Còpia ' + (n++) + ' - ' + c.name;
+    const copy = clone(c);
+    delete copy.id; delete copy.createdAt; delete copy.updatedAt;
+    copy.name = name;
+    copy.variants = (copy.variants || []).map(v => Object.assign({}, v, { id: uid() }));
+    copy.savedAt = new Date().toISOString();
+    const saved = DB.put('catalog', copy);
+    renderCatalog();
+    toast('✓ Producte duplicat');
+    openCatalogForm(saved.id);
+  },
   'catf-save': () => saveCatalogForm(),
   'cat-del': id => { if (!confirm('Eliminar aquest producte del catàleg?')) return; DB.del('catalog', id); renderCatalog(); toast('Producte eliminat'); },
   'cat-order': id => {
