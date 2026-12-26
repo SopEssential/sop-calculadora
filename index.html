@@ -42,6 +42,13 @@ input[type=number]::-webkit-inner-spin-button{opacity:.4}
 .tabs button:hover{color:var(--ink)}
 .tabs button.on{color:var(--ink);background:var(--soft);box-shadow:inset 0 -3px 0 var(--accent)}
 .drive{font-family:var(--display);font-size:17px;letter-spacing:.06em;border:2px solid var(--ink);background:transparent;border-radius:8px;padding:6px 12px 4px;cursor:pointer;white-space:nowrap;display:flex;align-items:center;gap:7px;margin-left:auto}
+.drive+.drive{margin-left:-8px}
+.tl-box{margin-top:12px;border:1.5px solid var(--line);border-radius:10px;padding:10px;background:#fff}
+.tl-list{max-height:260px;overflow:auto;margin-top:8px}
+.tl-list button{display:flex;justify-content:space-between;gap:10px;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:8px 4px;cursor:pointer}
+.tl-list button:hover{background:var(--soft)}
+.tl-list b{white-space:nowrap}
+.draft{border-color:var(--accent)!important}
 .drive i{width:9px;height:9px;border-radius:50%;background:#b8b4ab;display:inline-block}
 .drive.ok i{background:var(--ok)}
 .drive.busy i{background:#d49a00;animation:pulse 1s infinite}
@@ -203,6 +210,8 @@ main{max-width:1180px;margin:0 auto;padding:22px 20px 48px}
 @media (max-width:760px){
   .tabs{display:none}
   .bnav{display:flex}
+  #tallerBtn{display:none}
+  .drive+.drive{margin-left:auto}
   .top{padding:8px 14px;padding-top:calc(8px + env(safe-area-inset-top))}
   .logo{height:30px}
   main{padding:14px 14px calc(92px + env(safe-area-inset-bottom))}
@@ -235,6 +244,7 @@ main{max-width:1180px;margin:0 auto;padding:22px 20px 48px}
     <button data-act="tab" data-id="catalog">Catàleg</button>
     <button data-act="tab" data-id="clients">Clients</button>
   </nav>
+  <button class="drive" id="tallerBtn" data-act="taller" title="Sop. Taller"><i></i><span>TALLER</span></button>
   <button class="drive" id="driveBtn" data-act="drive" title="Google Drive"><i></i><span>DRIVE</span></button>
 </header>
 
@@ -314,6 +324,7 @@ main{max-width:1180px;margin:0 auto;padding:22px 20px 48px}
       <div class="stat"><span>IVA</span><b id="stIva">0,00 €</b></div>
       <div class="stat"><span>Net</span><b id="stNet">0,00 €</b></div>
     </div>
+    <div id="draftList"></div>
     <div id="invList"></div>
   </section>
 
@@ -415,6 +426,10 @@ function toast(msg) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 2400);
 }
 
+const TALLER_URL = 'http://localhost:8420';
+const Taller = { on: false, state: 'off', msg: '', dirty: true, running: false, timer: null, drafts: [], times: [] };
+try { Taller.on = localStorage.getItem('sop_taller_on') === '1'; } catch (e) {}
+
 /* =====================================================================
    STORAGE (localStorage principal)
    ===================================================================== */
@@ -437,13 +452,13 @@ const DB = {
     const i = a.findIndex(x => sameId(x.id, item.id));
     if (i >= 0) a[i] = item; else a.unshift(item);
     DB.write(name, a);
-    driveSchedule();
+    driveSchedule(); tallerSchedule();
     return item;
   },
   del(name, id) {
     DB.write(name, DB.all(name).filter(x => !sameId(x.id, id)));
     const d = lsGet('sop_deleted', {}); d[name + ':' + String(id)] = Date.now(); lsSet('sop_deleted', d);
-    driveSchedule();
+    driveSchedule(); tallerSchedule();
   }
 };
 function albCounter() { return parseInt(localStorage.getItem('sop_alb_num') || '0', 10) || 0; }
@@ -537,7 +552,8 @@ function costFormHTML(v) {
   }).join('');
   const seg = MODES.map(m => '<button type="button" data-mode="' + m.k + '" class="' + (v.mode === m.k ? 'on' : '') + '">' + m.l + '</button>').join('');
   const mf = MODES.map(m => '<label class="fld" data-mf="' + m.k + '"' + (v.mode === m.k ? '' : ' hidden') + '><span>' + m.lab + '</span><input type="number" inputmode="decimal" min="0" step="' + m.step + '" data-k="' + m.f + '" value="' + v[m.f] + '"></label>').join('');
-  return '<div class="grid">' + fields + '</div><div class="margin-box"><div class="fld"><span>Mode de marge</span><div class="seg">' + seg + '</div></div>' + mf + '</div>';
+  const tl = Taller.on ? '<div class="tl"><button type="button" class="bsm" data-act="tl-open" style="margin-top:10px">Temps real del Taller</button></div>' : '';
+  return '<div class="grid">' + fields + '</div>' + tl + '<div class="margin-box"><div class="fld"><span>Mode de marge</span><div class="seg">' + seg + '</div></div>' + mf + '</div>';
 }
 function readCostForm(root) {
   const v = { mode: root.dataset.mode || 'pct' };
@@ -555,7 +571,7 @@ function bindCostForm(root, v, onChange) {
   root.oninput = () => onChange(readCostForm(root));
   root.onclick = e => {
     const b = e.target.closest('[data-mode]');
-    if (!b) return;
+    if (!b || b === root) return;
     root.dataset.mode = b.dataset.mode;
     $$('[data-mode]', root).forEach(x => x.classList.toggle('on', x === b));
     $$('[data-mf]', root).forEach(x => { x.hidden = x.dataset.mf !== b.dataset.mode; });
@@ -1108,7 +1124,7 @@ function nextInvoiceNum() {
 }
 function startInvoice(opts) {
   opts = opts || {};
-  inv = { id: null, num: nextInvoiceNum(), date: todayISO(), client: opts.client || null, clientId: opts.client ? String(opts.client.id || '') : '', lines: opts.lines && opts.lines.length ? opts.lines : [{ desc: '', qty: 1, price: 0 }], orderId: opts.orderId || null, saved: false };
+  inv = { id: null, num: nextInvoiceNum(), date: todayISO(), client: opts.client || null, clientId: opts.client ? String(opts.client.id || '') : '', lines: opts.lines && opts.lines.length ? opts.lines : [{ desc: '', qty: 1, price: 0 }], orderId: opts.orderId || null, draftId: opts.draftId || null, saved: false };
   invStep(inv.client ? 2 : 1);
 }
 function editInvoice(id) {
@@ -1195,12 +1211,14 @@ function saveInvoice() {
   if (prev && prev.createdAt) rec.createdAt = prev.createdAt;
   DB.put('invoices', rec);
   inv.id = rec.id; inv.saved = true;
+  if (inv.draftId) { const did = inv.draftId; inv.draftId = null; closeDraft(did, 'fet', rec.num); }
   renderAll();
   toast('✓ Factura ' + rec.num + ' guardada');
   return true;
 }
 function invYearOf(i) { return (isoFromAny(i.date) || '').slice(0, 4); }
 function renderInvoices() {
+  renderDrafts();
   const all = DB.all('invoices');
   const years = Array.from(new Set(all.map(invYearOf).filter(Boolean))).sort().reverse();
   const ysel = $('#invYear');
@@ -1382,7 +1400,7 @@ async function driveSync(first) {
     if (mergeRemote(remote)) renderAll();
     await drivePush();
     Drive.last = new Date();
-    driveUI('ok');
+    driveUI('ok'); tallerSchedule();
     if (first) toast('✓ Drive connectat i sincronitzat');
   } catch (e) {
     console.error(e);
@@ -1400,6 +1418,94 @@ function openDriveModal() {
     '<div class="box"><b>Estat:</b> ' + (Drive.state === 'ok' ? 'connectat' : Drive.state === 'err' ? 'error a l\u2019última sincronització' : Drive.state === 'busy' ? 'sincronitzant…' : 'sessió caducada') +
     '<br><b>Última sincronització:</b> ' + esc(last) + '</div>',
     '<button class="btn ghost" data-act="drive-off">Desconnectar</button><button class="btn red" data-act="drive-sync">Sincronitzar ara</button>');
+}
+
+/* =====================================================================
+   SOP. TALLER (pont local: còpia de les dades, esborranys de Claude i temps reals)
+   Només a l ordinador on corre el Taller. S activa a mà amb el botó TALLER.
+   ===================================================================== */
+async function tfetch(path, body) {
+  const opt = { cache: 'no-store' };
+  if (body !== undefined) { opt.method = 'POST'; opt.headers = { 'Content-Type': 'application/json' }; opt.body = typeof body === 'string' ? body : JSON.stringify(body); }
+  const r = await fetch(TALLER_URL + path, opt);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(j.error || 'Taller HTTP ' + r.status); e.taller = true; throw e; }
+  return j;
+}
+function tallerUI(state) {
+  if (state) Taller.state = state;
+  const b = $('#tallerBtn');
+  b.className = 'drive ' + Taller.state;
+  b.title = Taller.state === 'ok' ? 'Connectat amb el Sop. Taller' : Taller.state === 'err' ? (Taller.msg || 'El Sop. Taller no respon') : 'Connectar amb el Sop. Taller';
+}
+function tallerSchedule() {
+  if (!Taller.on) return;
+  Taller.dirty = true;
+  clearTimeout(Taller.timer);
+  Taller.timer = setTimeout(() => tallerSync(false), 1500);
+}
+function tallerDrafts(list) {
+  const next = (list || []).filter(d => !lsGet('sop_drafts_done', {})[d.id]);
+  if (JSON.stringify(next) === JSON.stringify(Taller.drafts)) return;
+  Taller.drafts = next;
+  if (currentTab === 'invoices') renderDrafts();
+}
+async function tallerSync(manual) {
+  if (!Taller.on || Taller.running) return;
+  Taller.running = true;
+  try {
+    const pend = lsGet('sop_drafts_done', {});
+    for (const id of Object.keys(pend)) {
+      await tfetch('/api/pont/esborrany/tancar', { id, estat: pend[id].estat, num: pend[id].num }).catch(e => { if (!e.taller) throw e; });
+      const p = lsGet('sop_drafts_done', {}); delete p[id]; lsSet('sop_drafts_done', p);
+    }
+    if (Taller.dirty) { Taller.dirty = false; try { await tfetch('/api/pont/copia', payload()); } catch (e) { Taller.dirty = true; throw e; } }
+    tallerDrafts((await tfetch('/api/pont/esborranys')).esborranys);
+    tallerUI('ok');
+    if (manual) toast('✓ Taller connectat i còpia enviada');
+  } catch (e) {
+    Taller.msg = e.taller ? e.message : 'El Sop. Taller no respon. Obre\u2019l en aquest ordinador.';
+    tallerUI('err');
+    if (manual) toast(Taller.msg);
+  } finally { Taller.running = false; }
+}
+function tallerClick() {
+  if (Taller.on && Taller.state === 'ok') {
+    openModal('taller', 'Sop. Taller',
+      '<p style="margin-top:0">Cada canvi s\u2019envia al Sop. Taller d\u2019aquest ordinador. Claude hi pot llegir les dades i deixar-te esborranys de factura, però no pot canviar cap factura feta.</p>',
+      '<button class="btn ghost" data-act="taller-off">Desconnectar</button><button class="btn red" data-act="taller-sync">Enviar còpia ara</button>');
+    return;
+  }
+  Taller.on = true; Taller.dirty = true; localStorage.setItem('sop_taller_on', '1');
+  tallerUI('busy'); initCalc();
+  tallerSync(true);
+}
+function closeDraft(id, estat, num) {
+  const p = lsGet('sop_drafts_done', {}); p[id] = { estat, num: num || '' }; lsSet('sop_drafts_done', p);
+  Taller.drafts = Taller.drafts.filter(d => !sameId(d.id, id));
+  renderDrafts(); tallerSync(false);
+}
+function renderDrafts() {
+  $('#draftList').innerHTML = !Taller.drafts.length ? '' : '<h3 class="sec">Esborranys de Claude</h3><div class="items" style="margin-bottom:20px">' + Taller.drafts.map(d =>
+    '<div class="it draft"><div class="it-h"><div><div class="it-t">' + esc(d.client || 'Sense client') + '</div><div class="it-s">' + esc(d.ref) + '</div></div><div class="it-p">' + eur(invTotals(d.lines).total) + '</div></div>' +
+    '<div class="it-lines">' + d.lines.map(l => '<div><span>' + esc(l.desc) + ' × ' + esc(l.qty) + '</span><span>' + eur(l.qty * l.price) + '</span></div>').join('') + '</div>' +
+    (d.nota ? '<div class="it-s"><b>Compte:</b> ' + esc(d.nota) + '</div>' : '') +
+    '<div class="it-a"><button class="bsm on" data-act="draft-open" data-id="' + esc(d.id) + '">Revisar</button><span class="spacer"></span><button class="bsm danger" data-act="draft-del" data-id="' + esc(d.id) + '">Descartar</button></div></div>').join('') + '</div>';
+}
+function draftClient(name) {
+  const q = stripAcc(name).toLowerCase().trim(); if (!q) return null;
+  const f = c => [c.name, c.company].map(x => stripAcc(x).toLowerCase().trim());
+  const all = DB.all('clients'), exact = all.filter(c => f(c).indexOf(q) >= 0);
+  const m = exact.length ? exact : all.filter(c => f(c).some(x => x.indexOf(q) >= 0));
+  return m.length === 1 ? clone(m[0]) : null;
+}
+function tlRender(box) {
+  const q = stripAcc($('[data-tl="q"]', box).value).toLowerCase().trim();
+  const list = Taller.times.map((t, i) => [t, i]).filter(x => !q || stripAcc(x[0].name).toLowerCase().indexOf(q) >= 0).slice(0, 60);
+  $('.tl-list', box).innerHTML = list.length ? list.map(x => {
+    const t = x[0];
+    return '<button type="button" data-act="tl-pick" data-id="' + x[1] + '"><span>' + esc(t.name) + '<br><small>' + (t.real_s ? 'real, ' + t.count + (t.count === 1 ? ' impressió' : ' impressions') : 'estimat, mai acabada') + (t.weight_g ? ' · ' + t.weight_g + ' g' : '') + '</small></span><b>' + hhmm((t.real_s || t.est_s) / 3600) + ' h</b></button>';
+  }).join('') : '<div class="it-s" style="padding:8px 2px">Cap peça coincideix.</div>';
 }
 
 /* =====================================================================
@@ -1576,7 +1682,42 @@ const ACTIONS = {
   /* drive */
   'drive': () => driveClick(),
   'drive-sync': () => { closeModal(); driveSync(false); },
-  'drive-off': () => driveDisconnect()
+  'drive-off': () => driveDisconnect(),
+
+  /* taller */
+  'taller': () => tallerClick(),
+  'taller-sync': () => { closeModal(); Taller.dirty = true; tallerSync(true); },
+  'taller-off': () => {
+    Taller.on = false; Taller.drafts = []; clearTimeout(Taller.timer); localStorage.removeItem('sop_taller_on');
+    tallerUI('off'); initCalc(); renderAll(); closeModal(); toast('Taller desconnectat');
+  },
+  'draft-open': id => {
+    const d = Taller.drafts.find(x => sameId(x.id, id)); if (!d) return;
+    const client = draftClient(d.client);
+    startInvoice({ client, draftId: d.id, lines: d.lines.map(l => ({ desc: l.desc, qty: num(l.qty), price: num(l.price) })) });
+    if (!client) toast('Tria el client: no he trobat «' + d.client + '»');
+  },
+  'draft-del': id => { if (confirm('Descartar aquest esborrany?')) closeDraft(id, 'descartat'); },
+  'tl-open': (id, el) => {
+    const wrap = el.closest('.tl'), old = $('.tl-box', wrap);
+    if (old) { old.remove(); return; }
+    tfetch('/api/pont/temps').then(t => {
+      Taller.times = t; tallerUI('ok');
+      if ($('.tl-box', wrap)) return;
+      const box = document.createElement('div'); box.className = 'tl-box';
+      box.innerHTML = '<div class="grid2"><label class="fld"><span>Cercar impressió</span><input type="search" data-tl="q"></label><label class="fld"><span>Peces iguals a la placa</span><input type="number" min="1" step="1" value="1" data-tl="n"></label></div><div class="tl-list"></div>';
+      wrap.appendChild(box); tlRender(box);
+    }).catch(() => { tallerUI('err'); toast('El Sop. Taller no respon. Obre\u2019l en aquest ordinador.'); });
+  },
+  'tl-pick': (id, el) => {
+    const t = Taller.times[num(id)], box = el.closest('.tl-box'); if (!t) return;
+    const form = box.closest('[data-mode]'), n = Math.max(1, Math.round(num($('[data-tl="n"]', box).value)));
+    $('[data-k="printTime"]', form).value = hhmm((t.real_s || t.est_s) / 3600 / n);
+    if (t.weight_g) $('[data-k="weight"]', form).value = Math.round(t.weight_g / n * 10) / 10;
+    box.remove();
+    form.dispatchEvent(new Event('input', { bubbles: true }));
+    toast('✓ Temps' + (t.weight_g ? ' i pes' : '') + ' de «' + t.name + '»');
+  }
 };
 
 document.addEventListener('click', e => {
@@ -1606,6 +1747,7 @@ document.addEventListener('input', e => {
     else { v.ref = t.value; v.auto = !t.value.trim(); if (v.auto) refreshAutoRefs(); }
   }
   else if ((t.id === 'pf_ref' || t.id === 'pf_name') && modalKind === 'catalog') refreshAutoRefs();
+  else if (t.dataset.tl === 'q') tlRender(t.closest('.tl-box'));
   else if (t.dataset.vq !== undefined) vpCount();
   else if (t.id === 'invCliSearch') renderInvClientList();
   else if (t.id === 'cliSearch') renderClients();
@@ -1639,6 +1781,9 @@ document.addEventListener('visibilitychange', () => {
   migrateLocal();
   initCalc();
   driveUI('off');
+  tallerUI('off');
+  if (Taller.on) tallerSync(false);
+  setInterval(() => { if (document.visibilityState === 'visible') tallerSync(false); }, 60000);
   let t = 'calc';
   try { t = localStorage.getItem('sop_tab') || 'calc'; } catch (e) {}
   goTab(['calc', 'orders', 'invoices', 'catalog', 'clients'].indexOf(t) >= 0 ? t : 'calc');
